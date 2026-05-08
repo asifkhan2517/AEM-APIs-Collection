@@ -1,0 +1,1625 @@
+{
+  "info": {
+    "_postman_id": "fuelabc-partner-api-v1",
+    "name": "FUELabc Partner API — Test & Explore",
+    "description": "## FUELabc Partner API — Test & Explore\n\nA complete sandbox for testing and integrating with FUELabc's **AEM (Adaptive Efficiency Model)** Partner API. Walk through the full partner workflow end-to-end — from registering a fleet and drivers, running GPS-tracked trips, to receiving post-trip fuel intelligence, cost analysis, and driver discipline scores.\n\n**Base URL:** `https://aem.fuelabc.com/partner/v1` — update `base_url` in Collection Variables for your environment (local, staging, or production).\n\n---\n\n## Authentication\n\nAll requests use an Organisation API Key passed as a request header:\n\n```\nAuthorization: Api-Key <your-key>\n```\n\nSet your key **once** in **Collection → Variables → `api_key`**. Every request in this collection inherits it automatically — no per-request configuration needed.\n\n---\n\n## One-time setup\n\n1. Open **Collection → Variables**\n2. Set `api_key` to the key provided by FUELabc onboarding\n3. Run **0. Setup → Reset Test Session** to initialise unique test identifiers for this session\n4. Everything else is automatic — IDs captured from each response feed into the next request\n\n---\n\n## How to run\n\n- Start with **0. Setup → Reset Test Session** — randomises registration numbers and phone numbers to avoid conflicts across runs\n- Work through folders **1 → 2 → 3 → 4 → 5 → 6 → 7** in sequence\n- Open **Postman Console** (View → Console) to see formatted summaries after each response, including full AEM intelligence reports and speed profiles\n- Every ID returned (`vehicle_id`, `driver_id`, `trip_id`, etc.) is captured automatically — no copy-pasting required\n\n---\n\n## Folder map\n\n| Folder | What it covers |\n|--------|----------------|\n| **0. Setup** | Session reset, vehicle model catalogue browse |\n| **1. Fleet Setup — Vehicles** | Register vehicles (known model, unknown model request, bulk) |\n| **2. Fleet Setup — Drivers** | Register drivers (single and bulk), assign driver to vehicle |\n| **3. Trip — Create** | Create and activate a trip with operating condition factors |\n| **4. Trip — GPS Pings & Fuel** | Stream GPS pings, mid-trip factor updates, fuel event logging |\n| **5. Trip — Complete & Intelligence** | Complete trip (triggers AEM), poll status, full intelligence report |\n| **6. Scoring & Reporting** | Driver score, fleet intelligence summary, monthly PDF report |\n| **7. Webhooks** | Register, list, inspect, and deactivate push notification endpoints |\n\n---\n\n## What AEM delivers after each trip\n\nOnce a trip completes, the AEM engine benchmarks it and returns:\n\n- **Fuel intelligence** — expected vs actual litres consumed, variance %, leakage flags\n- **Cost intelligence** — expected vs actual cost-per-km (CPK), trip-level overrun or saving in INR\n- **Risk level** — NONE / LOW / MEDIUM / HIGH with India-specific flags: siphoning, unauthorised stop, payload mismatch, behavioural pattern\n- **Driver discipline score** — 0–100 weighted composite (speed adherence 30%, fuel variance 30%, idle compliance 25%, route adherence 15%)\n- **Speed intelligence** — per-speed cost/km, vehicle range, zone (optimal/moderate/low), trip feasibility at current fuel, remaining range estimate\n- **Pre-trip AEM prediction** — fuel band, CPK band, total trip cost, and optimal speed band returned immediately in the Create Trip response before the trip even begins\n\n---\n\n## Notes\n\n- GPS pings are generated with real current UTC timestamps at 10-second intervals by the pre-request script — no manual time entry needed\n- Webhook testing uses `https://httpbin.org/post` by default — a public echo endpoint that accepts any POST and returns HTTP 200. No server required\n- Registration numbers and phone numbers are randomised per session to prevent conflicts across test runs\n- AEM analysis runs asynchronously after trip completion. Poll `/status/` until `intelligence_ready: true`, then call `/intelligence/`\n- The HMAC webhook secret is shown once in the Postman console when you register a webhook — copy it immediately",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key",   "value": "Authorization",        "type": "string" },
+      { "key": "value", "value": "Api-Key {{api_key}}",  "type": "string" },
+      { "key": "in",    "value": "header",               "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url",          "value": "https://aem.fuelabc.com",  "type": "string",  "description": "API base URL" },
+    { "key": "api_key",           "value": "YOUR_API_KEY_HERE",         "type": "string",  "description": "SET THIS: your Organisation API Key from FUELabc onboarding" },
+    { "key": "vehicle_model_id",  "value": "",                          "type": "string",  "description": "Auto-set by Browse Models (first result)" },
+    { "key": "vehicle_id",        "value": "",                          "type": "string",  "description": "Auto-set by Register Vehicle" },
+    { "key": "driver_id",         "value": "",                          "type": "string",  "description": "Auto-set by Register Driver" },
+    { "key": "trip_id",           "value": "",                          "type": "string",  "description": "Auto-set by Create Trip" },
+    { "key": "webhook_id",        "value": "",                          "type": "string",  "description": "Auto-set by Register Webhook" },
+    { "key": "model_request_id",  "value": "",                          "type": "string",  "description": "Auto-set by Register Vehicle (Unknown Model)" },
+    { "key": "test_session",      "value": "",                          "type": "string",  "description": "Auto-generated session ID for unique test data" },
+    { "key": "test_reg_number",   "value": "",                          "type": "string",  "description": "Auto-generated unique vehicle registration" },
+    { "key": "test_phone",        "value": "",                          "type": "string",  "description": "Auto-generated unique driver phone" },
+    { "key": "odometer_start",    "value": "28500",                     "type": "string",  "description": "Starting odometer reading for test trip" },
+    { "key": "odometer_end",      "value": "28543",                     "type": "string",  "description": "Auto-set by Create Trip pre-request (+43km)" },
+    { "key": "fuel_price",        "value": "92.50",                     "type": "string",  "description": "Fuel price per litre in INR" },
+    { "key": "gps_pings_batch",   "value": "[]",                        "type": "string",  "description": "Auto-generated current-timestamp pings" },
+    { "key": "test_month",        "value": "",                          "type": "string",  "description": "Auto-set to current YYYY-MM" },
+    { "key": "test_external_id",  "value": "",                          "type": "string",  "description": "Auto-generated external trip reference" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Collection-level pre-request: runs before every request.",
+          "// Ensures test_session and derived values are always set.",
+          "// Safe to call multiple times — only initialises once per session.",
+          "var session = pm.collectionVariables.get('test_session');",
+          "if (!session || session === '') {",
+          "    session = 'T' + Math.random().toString(36).substring(2, 7).toUpperCase();",
+          "    pm.collectionVariables.set('test_session', session);",
+          "    var reg = 'MH' + session;",
+          "    pm.collectionVariables.set('test_reg_number', reg);",
+          "    var phone = '9' + String(Math.floor(Math.random() * 900000000 + 100000000));",
+          "    pm.collectionVariables.set('test_phone', phone);",
+          "    var extId = 'EXT-' + session + '-001';",
+          "    pm.collectionVariables.set('test_external_id', extId);",
+          "    var now = new Date();",
+          "    var mm = String(now.getUTCMonth() + 1).padStart(2, '0');",
+          "    pm.collectionVariables.set('test_month', now.getUTCFullYear() + '-' + mm);",
+          "    console.log('[FUELabc] New test session:', session, '| reg:', reg, '| phone:', phone);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Setup",
+      "description": "**Run this folder first at the start of every test session.**\n\nContains two requests:\n\n1. **Reset Test Session** — clears all generated collection variables (`vehicle_id`, `driver_id`, `trip_id`, etc.) and regenerates a unique session ID, registration number, and phone number. Run this before starting a new end-to-end test to avoid conflicts with data from a previous run.\n\n2. **Browse Vehicle Models** — fetches the active vehicle model catalogue and saves the first model's `id` into `vehicle_model_id`. This variable is used by the vehicle registration requests in folder 1.\n\nAfter this folder, proceed to **1. Fleet Setup — Vehicles**.",
+      "item": [
+        {
+          "name": "Reset Test Session (Run First)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Force-clear all generated variables so the next run starts fresh.",
+                  "var vars = [",
+                  "    'test_session', 'test_reg_number', 'test_phone', 'test_external_id',",
+                  "    'vehicle_id', 'driver_id', 'trip_id', 'webhook_id', 'model_request_id',",
+                  "    'vehicle_model_id', 'gps_pings_batch', 'test_month', 'odometer_end'",
+                  "];",
+                  "vars.forEach(function(v) { pm.collectionVariables.set(v, ''); });",
+                  "// The collection-level pre-request will regenerate session data on the next request.",
+                  "console.log('[FUELabc] Session cleared. New session will be created on next request.');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Setup — session cleared', function() {",
+                  "    pm.expect(pm.collectionVariables.get('test_session')).to.equal('');",
+                  "});",
+                  "console.log('[FUELabc] Run Browse Models next to initialise vehicle_model_id.');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/reference/models/?fuel_type=diesel",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "reference", "models", ""],
+              "query": [{ "key": "fuel_type", "value": "diesel" }]
+            },
+            "description": "**Run this before starting any new end-to-end test session.**\n\nClears all generated collection variables — `vehicle_id`, `driver_id`, `trip_id`, `webhook_id`, `model_request_id`, `vehicle_model_id`, `gps_pings_batch`, `test_month`, and `odometer_end`.\n\nThe collection-level pre-request script then regenerates a fresh `test_session` ID, a unique vehicle registration number (`MH<session>`), a unique driver phone number, and an external trip reference ID (`EXT-<session>-001`) on the next request.\n\nAfter running this, proceed to **Browse Vehicle Models** to initialise `vehicle_model_id`."
+          }
+        },
+        {
+          "name": "Browse Vehicle Models (Captures model_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.test('At least one model returned', function() {",
+                  "    pm.expect(json).to.be.an('array').with.length.greaterThan(0);",
+                  "});",
+                  "if (json && json.length > 0) {",
+                  "    pm.collectionVariables.set('vehicle_model_id', json[0].id);",
+                  "    console.log('[FUELabc] vehicle_model_id set to:', json[0].id,",
+                  "        '|', json[0].maker, json[0].name, '|', json[0].fuel_type, json[0].vehicle_class);",
+                  "    // Show all available models in console for reference",
+                  "    console.log('[FUELabc] All available models:');",
+                  "    json.forEach(function(m) {",
+                  "        console.log('  id=' + m.id + '  ' + m.maker + ' ' + m.name + '  ' + m.fuel_type + '/' + m.vehicle_class);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/reference/models/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "reference", "models", ""],
+              "query": [
+                { "key": "fuel_type",     "value": "diesel", "disabled": true },
+                { "key": "vehicle_class", "value": "lcv",    "disabled": true },
+                { "key": "maker",         "value": "tata",   "disabled": true }
+              ]
+            },
+            "description": "Returns the active vehicle model catalogue — all models that FUELabc has configured with AEM speed-mileage curves and efficiency data.\n\nThe test script automatically captures the first result's `id` into `vehicle_model_id`. All available models are also printed to the Postman console for reference.\n\n**Optional query filters** (enable via the Params tab):\n- `fuel_type` — filter by `diesel`, `petrol`, `cng`, or `electric`\n- `vehicle_class` — filter by `scv`, `lcv`, `mcv`, or `hcv`\n- `maker` — filter by maker name (e.g. `tata`, `mahindra`)\n\nIf the model you need is not in the catalogue, use **Register Vehicle — Unknown Model (Request Flow)** to submit a model addition request."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Fleet Setup — Vehicles",
+      "description": "Register physical vehicles under your organisation. There are three registration paths:\n\n**Known model** — the vehicle's make and model already exists in the FUELabc catalogue. Provide `vehicle_model_id` (auto-captured from folder 0) plus registration number, odometer, and manufacture year. Resolves immediately with HTTP 201.\n\n**Unknown model** — the make/model is not yet in the catalogue. Provide vehicle specs (maker name, model name, fuel type, vehicle class, body type, CC). Returns HTTP 202 Accepted — FUELabc reviews and provisions the model, then triggers a webhook notification to your registered endpoint.\n\n**Bulk upload** — submit up to 100 vehicles in a single call, mixing known and unknown models. Each item is processed independently; a single failure does not affect the rest. Returns HTTP 207 Multi-Status with a per-item result summary.\n\nAll three paths save `vehicle_id` to the collection automatically when a vehicle is registered successfully.",
+      "item": [
+        {
+          "name": "Register Vehicle — Known Model",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Guard: odometer_start must be a number (unquoted in JSON body)",
+                  "if (!pm.collectionVariables.get('odometer_start') || pm.collectionVariables.get('odometer_start') === '') {",
+                  "    pm.collectionVariables.set('odometer_start', '28500');",
+                  "}",
+                  "// Guard: vehicle_model_id must be a number before the request body is built.",
+                  "// If it is empty (Browse Models not yet run), auto-fetch the first active model.",
+                  "var modelId = pm.collectionVariables.get('vehicle_model_id');",
+                  "if (!modelId || modelId === '') {",
+                  "    console.log('[FUELabc] vehicle_model_id not set — auto-fetching from catalogue...');",
+                  "    pm.sendRequest({",
+                  "        url: pm.collectionVariables.get('base_url') + '/partner/v1/reference/models/',",
+                  "        method: 'GET',",
+                  "        header: {",
+                  "            'Authorization': 'Api-Key ' + pm.collectionVariables.get('api_key')",
+                  "        }",
+                  "    }, function(err, res) {",
+                  "        if (err) {",
+                  "            console.error('[FUELabc] Failed to fetch models:', err);",
+                  "            return;",
+                  "        }",
+                  "        if (res.code !== 200) {",
+                  "            console.error('[FUELabc] Models endpoint returned', res.code, '— check api_key is set correctly.');",
+                  "            return;",
+                  "        }",
+                  "        var models = res.json();",
+                  "        if (models && models.length > 0) {",
+                  "            pm.collectionVariables.set('vehicle_model_id', String(models[0].id));",
+                  "            console.log('[FUELabc] Auto-fetched vehicle_model_id:', models[0].id,",
+                  "                '|', models[0].maker, models[0].name);",
+                  "        } else {",
+                  "            console.error('[FUELabc] No active vehicle models in catalogue. Add seed data first.');",
+                  "        }",
+                  "    });",
+                  "} else {",
+                  "    console.log('[FUELabc] Registering vehicle | reg:', pm.collectionVariables.get('test_reg_number'),",
+                  "        '| model_id:', modelId);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 — vehicle created', function() { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "if (json && json.id) {",
+                  "    pm.collectionVariables.set('vehicle_id', json.id);",
+                  "    console.log('[FUELabc] vehicle_id set:', json.id, '|', json.registration_number);",
+                  "}",
+                  "pm.test('Registration number matches', function() {",
+                  "    pm.expect(json.registration_number).to.equal(pm.collectionVariables.get('test_reg_number'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registration_number\": \"{{test_reg_number}}\",\n  \"vehicle_model_id\": {{vehicle_model_id}},\n  \"odometer_start_km\": {{odometer_start}},\n  \"manufacture_year\": 2022\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/vehicles/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "vehicles", ""]
+            },
+            "description": "Registers a vehicle whose make and model already exists in the FUELabc catalogue.\n\n**Required fields:**\n- `registration_number` — vehicle plate number (auto-generated unique value for this session)\n- `vehicle_model_id` — integer ID from the catalogue (auto-captured from Browse Models; also auto-fetched by the pre-request script if missing)\n- `manufacture_year` — four-digit year\n\n**Optional fields:**\n- `odometer_start_km` — current odometer reading in km. Defaults to 28,500 km if not set. The AEM engine uses this to compute the Use Factor (UF) — vehicle wear correction for fuel efficiency.\n\n**Response:** HTTP 201 with the new `vehicle_id` (UUID). The `vehicle_id` is saved to the collection automatically.\n\nIf the model is not in the catalogue, use **Register Vehicle — Unknown Model (Request Flow)** instead."
+          }
+        },
+        {
+          "name": "Register Vehicle — Unknown Model (Request Flow)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Generates a second unique registration for the unknown-model flow.",
+                  "var session = pm.collectionVariables.get('test_session');",
+                  "pm.collectionVariables.set('test_reg_unknown', 'KA' + session);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202 — model request created', function() { pm.response.to.have.status(202); });",
+                  "var json = pm.response.json();",
+                  "if (json && json.request && json.request.id) {",
+                  "    pm.collectionVariables.set('model_request_id', json.request.id);",
+                  "    console.log('[FUELabc] model_request_id set:', json.request.id);",
+                  "    console.log('[FUELabc] Status:', json.request.status, '— FUELabc review required.');",
+                  "}",
+                  "pm.test('Status is pending_model_approval', function() {",
+                  "    pm.expect(json.status).to.equal('pending_model_approval');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"registration_number\": \"{{test_reg_unknown}}\",\n  \"odometer_start_km\": 12000.0,\n  \"manufacture_year\": 2023,\n  \"maker_name\": \"Tata Motors\",\n  \"model_name\": \"Ace Gold CNG Test\",\n  \"fuel_type\": \"cng\",\n  \"vehicle_class\": \"scv\",\n  \"body_type\": \"mini_truck\",\n  \"cubic_capacity_cc\": 798,\n  \"partner_notes\": \"Test model addition request — auto-generated by Postman collection.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/vehicles/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "vehicles", ""]
+            },
+            "description": "Registers a vehicle whose make/model does not yet exist in the FUELabc catalogue. FUELabc reviews the request, configures the model with AEM efficiency data and speed-mileage curves, then provisions the vehicle.\n\n**Required fields:**\n- `registration_number` — vehicle plate number\n- `maker_name` — manufacturer name (e.g. `Tata Motors`, `Mahindra`)\n- `model_name` — model variant name\n- `fuel_type` — `diesel`, `petrol`, `cng`, or `electric`\n- `vehicle_class` — `scv`, `lcv`, `mcv`, or `hcv`\n\n**Optional fields:**\n- `odometer_start_km` — current km reading\n- `body_type` — e.g. `mini_truck`, `pickup`\n- `cubic_capacity_cc` — engine displacement in cc\n- `partner_notes` — free-text notes for the FUELabc review team\n\n**Response:** HTTP 202 Accepted. The vehicle is in `pending_model_approval` status. `model_request_id` is saved automatically.\n\n**What happens next:** FUELabc admin reviews the request, sets normative KMPL, idle fuel rate, payload capacity, and speed-mileage config, then approves. A `model.request.approved` (or `model.request.rejected`) webhook fires to your registered endpoint. Use **Check Model Request Status** to poll the outcome."
+          }
+        },
+        {
+          "name": "Check Model Request Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Model request status:', json.status);",
+                  "if (json.status === 'approved' && json.vehicle_id) {",
+                  "    console.log('[FUELabc] Model approved! vehicle_id:', json.vehicle_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/vehicles/model-requests/{{model_request_id}}/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "vehicles", "model-requests", "{{model_request_id}}", ""]
+            },
+            "description": "Checks the status of a vehicle model addition request submitted via the unknown-model registration flow.\n\n**Possible status values:**\n- `pending_model_approval` — FUELabc is reviewing the request\n- `approved` — model configured and vehicle registered; response includes `vehicle_id`\n- `rejected` — request rejected; response includes `rejection_reason`\n\nThe `model_request_id` is captured automatically from the Unknown Model registration response. You can also subscribe to the `model.request.approved` and `model.request.rejected` webhook events to receive push notifications instead of polling."
+          }
+        },
+        {
+          "name": "Bulk Register Vehicles (Mixed Models)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ensure vehicle_model_id is set for the known-model items in the batch.",
+                  "// Auto-fetch if missing (same guard as single registration).",
+                  "var modelId = pm.collectionVariables.get('vehicle_model_id');",
+                  "if (!modelId || modelId === '') {",
+                  "    pm.sendRequest({",
+                  "        url: pm.collectionVariables.get('base_url') + '/partner/v1/reference/models/',",
+                  "        method: 'GET',",
+                  "        header: { 'Authorization': 'Api-Key ' + pm.collectionVariables.get('api_key') }",
+                  "    }, function(err, res) {",
+                  "        if (!err && res.code === 200) {",
+                  "            var models = res.json();",
+                  "            if (models && models.length > 0) {",
+                  "                pm.collectionVariables.set('vehicle_model_id', String(models[0].id));",
+                  "                console.log('[FUELabc] Auto-fetched vehicle_model_id:', models[0].id);",
+                  "            }",
+                  "        }",
+                  "    });",
+                  "}",
+                  "// Generate 3 unique reg numbers for this batch",
+                  "var session = pm.collectionVariables.get('test_session') || 'TST';",
+                  "pm.collectionVariables.set('bulk_reg_1', 'DL' + session + '01');",
+                  "pm.collectionVariables.set('bulk_reg_2', 'UP' + session + '02');",
+                  "pm.collectionVariables.set('bulk_reg_3', 'GJ' + session + '03');",
+                  "console.log('[FUELabc] Bulk batch regs:', 'DL'+session+'01', 'UP'+session+'02', 'GJ'+session+'03');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var code = pm.response.code;",
+                  "pm.test('Status is 201, 202, or 207', function() {",
+                  "    pm.expect([201, 202, 207]).to.include(code);",
+                  "});",
+                  "var json = pm.response.json();",
+                  "var s = json.summary;",
+                  "console.log('[FUELabc] Bulk result | submitted:', s.submitted,",
+                  "    '| registered:', s.registered,",
+                  "    '| pending_model_approval:', s.pending_model_approval,",
+                  "    '| failed:', s.failed);",
+                  "json.results.forEach(function(r) {",
+                  "    var icon = r.status === 'registered' ? '[OK]' : r.status === 'pending_model_approval' ? '[PENDING]' : '[FAIL]';",
+                  "    console.log(icon, 'index=' + r.index, r.registration_number, '|', r.status,",
+                  "        r.vehicle_id ? '| vehicle_id=' + r.vehicle_id : '',",
+                  "        r.request_id ? '| request_id=' + r.request_id : '',",
+                  "        r.error ? '| error=' + JSON.stringify(r.error) : '');",
+                  "});",
+                  "// Save first registered vehicle_id if vehicle_id was not already set",
+                  "if (!pm.collectionVariables.get('vehicle_id') || pm.collectionVariables.get('vehicle_id') === '') {",
+                  "    var registered = json.results.find(function(r) { return r.status === 'registered' && r.vehicle_id; });",
+                  "    if (registered) {",
+                  "        pm.collectionVariables.set('vehicle_id', registered.vehicle_id);",
+                  "        console.log('[FUELabc] vehicle_id set from bulk result:', registered.vehicle_id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicles\": [\n    {\n      \"registration_number\": \"{{bulk_reg_1}}\",\n      \"vehicle_model_id\": {{vehicle_model_id}},\n      \"odometer_start_km\": 15000,\n      \"manufacture_year\": 2021\n    },\n    {\n      \"registration_number\": \"{{bulk_reg_2}}\",\n      \"vehicle_model_id\": {{vehicle_model_id}},\n      \"odometer_start_km\": 22000,\n      \"manufacture_year\": 2022\n    },\n    {\n      \"registration_number\": \"{{bulk_reg_3}}\",\n      \"maker_name\": \"Mahindra\",\n      \"model_name\": \"Bolero Pik-Up Bulk Test\",\n      \"fuel_type\": \"diesel\",\n      \"vehicle_class\": \"lcv\",\n      \"odometer_start_km\": 8500,\n      \"manufacture_year\": 2023,\n      \"partner_notes\": \"Submitted via bulk registration — Postman test.\"\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/vehicles/bulk/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "vehicles", "bulk", ""]
+            },
+            "description": "Registers 3 vehicles in a single call:\n- Item 0: known model (uses vehicle_model_id from Browse Models) → HTTP 201 registered\n- Item 1: known model → HTTP 201 registered\n- Item 2: unknown model (Mahindra Bolero Pik-Up) → HTTP 202 pending_model_approval\n\nHTTP response:\n- 201 if ALL registered immediately\n- 202 if ALL pending approval\n- 207 Multi-Status if mixed (most likely here)\n\nThe test script prints a per-item result table to the Postman console.\nIf no vehicle_id is set yet, the first registered vehicle_id is auto-saved.\n\nMax 100 vehicles per batch. Each item is independent — one failure does not stop the rest."
+          }
+        },
+        {
+          "name": "List All Vehicles",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Total vehicles in org:', json.length);",
+                  "json.forEach(function(v) {",
+                  "    console.log('  ' + v.registration_number + ' | ' + v.maker + ' ' + v.model_name + ' | odometer: ' + v.current_odometer_km);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/vehicles/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "vehicles", ""]
+            },
+            "description": "Returns all active vehicles registered under your organisation. Each entry includes registration number, linked vehicle model, manufacturer, current odometer reading, and active status.\n\nUse this to verify that vehicle registrations succeeded, browse your full fleet inventory, or find a specific vehicle's UUID before creating a trip."
+          }
+        },
+        {
+          "name": "Vehicle Speed Profile (Cost + Range per Speed)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('vehicle_id') || pm.collectionVariables.get('vehicle_id') === '') {",
+                  "    console.error('[FUELabc] BLOCKED: vehicle_id not set. Run Register Vehicle first.');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "if (json.warning) {",
+                  "    console.warn('[FUELabc] WARNING:', json.warning);",
+                  "    return;",
+                  "}",
+                  "console.log('');",
+                  "console.log('=== SPEED PROFILE: ' + json.registration_number + ' | ' + json.maker + ' ' + json.model + ' ===');",
+                  "console.log('Normative KMPL: ' + json.normative_kmpl + ' | Tank: ' + json.fuel_tank_litres + 'L | Ref fuel: ' + json.reference_fuel_level_l + 'L');",
+                  "if (json.fuel_price_per_litre) console.log('Fuel price: Rs.' + json.fuel_price_per_litre + '/L');",
+                  "console.log('');",
+                  "console.log('Speed(km/h)  Mileage(km/L)  Efficiency  Cost/km(Rs.)  Range(km)  Zone');",
+                  "console.log('----------  -------------  ----------  ------------  ---------  ----');",
+                  "json.speed_profile.forEach(function(p) {",
+                  "    var row = String(p.speed_kmh).padStart(10) + '  ' +",
+                  "              String(p.mileage_kmpl).padStart(13) + '  ' +",
+                  "              (p.efficiency_pct + '%').padStart(10) + '  ' +",
+                  "              (p.cost_per_km_inr ? ('Rs.' + p.cost_per_km_inr).padStart(12) : '       idle ') + '  ' +",
+                  "              (p.range_km ? (p.range_km + ' km').padStart(9) : '       — ') + '  ' +",
+                  "              p.zone.toUpperCase();",
+                  "    console.log(row);",
+                  "});",
+                  "console.log('');",
+                  "var ob = json.optimal_speed_band;",
+                  "if (ob && ob.low_kmh) {",
+                  "    console.log('OPTIMAL BAND: ' + ob.low_kmh + '–' + ob.high_kmh + ' km/h');",
+                  "    console.log('Peak:         ' + ob.peak_speed_kmh + ' km/h @ ' + ob.peak_mileage_kmpl + ' km/L');",
+                  "    if (ob.best_cost_per_km_inr) console.log('Best CPK:     Rs.' + ob.best_cost_per_km_inr + '/km');",
+                  "    if (ob.coaching_note) console.log('Tip:          ' + ob.coaching_note);",
+                  "}",
+                  "console.log('='.repeat(60));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/vehicles/{{vehicle_id}}/speed-profile/?fuel_price_per_litre={{fuel_price}}&fuel_level_l=18",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "vehicles", "{{vehicle_id}}", "speed-profile", ""],
+              "query": [
+                { "key": "fuel_price_per_litre", "value": "{{fuel_price}}", "description": "Override fuel price for cost/km. Falls back to last trip price." },
+                { "key": "fuel_level_l",         "value": "18",            "description": "Current fuel level for range calculation. Defaults to full tank." }
+              ]
+            },
+            "description": "Returns the full speed-efficiency-cost-range profile for the registered vehicle.\n\nThe test script prints a formatted table to the Postman console:\n\n```\nSpeed(km/h)  Mileage(km/L)  Efficiency  Cost/km(Rs.)  Range(km)  Zone\n----------  -------------  ----------  ------------  ---------  ----\n         0           0.50        2.4%          idle           —  IDLE\n        20          14.50       70.7%      Rs.6.38      261.0 km  LOW\n        40          18.00       87.8%      Rs.5.14      324.0 km  MODERATE\n        60          19.50       95.1%      Rs.4.74      351.0 km  OPTIMAL\n        80          18.50       90.2%      Rs.5.00      333.0 km  OPTIMAL\n       100          15.00       73.2%      Rs.6.17      270.0 km  LOW\n\nOPTIMAL BAND: 60–80 km/h\nPeak:         60 km/h @ 19.5 km/L\nBest CPK:     Rs.4.74/km\nTip: Drive between 60–80 km/h for optimal fuel efficiency.\n```\n\n**Query params:**\n- `fuel_price_per_litre` — optional override (falls back to last trip price)\n- `fuel_level_l` — current tank level for range calc (defaults to full tank)\n\n**Use cases:**\n- Driver coaching screen before dispatch\n- Pre-trip range estimation at current fuel level\n- Fleet cost benchmarking across vehicle models"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Fleet Setup — Drivers",
+      "description": "Register drivers under your organisation and link them to vehicles.\n\n**Register Driver** — single driver registration with name, mobile number, licence number, and licence expiry date. The auto-generated `test_phone` is used to avoid conflicts. Returns HTTP 201 with `driver_id` saved to the collection.\n\n**Bulk Register Drivers** — submit up to 200 drivers in a single call. Generates three unique phone numbers automatically. Returns HTTP 201 (all succeeded) or HTTP 207 Multi-Status (mixed). Per-driver results are printed to the Postman console.\n\n**Assign Driver to Vehicle** — creates an active assignment linking the registered driver to the registered vehicle. Required before creating a trip — both `driver_id` and `vehicle_id` must be set.\n\n**List All Drivers** — browse all drivers registered under your organisation.",
+      "item": [
+        {
+          "name": "Register Driver",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var phone = pm.collectionVariables.get('test_phone');",
+                  "console.log('[FUELabc] Registering driver with phone:', phone);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 — driver created', function() { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "if (json && json.id) {",
+                  "    pm.collectionVariables.set('driver_id', String(json.id));",
+                  "    console.log('[FUELabc] driver_id set:', json.id, '|', json.name, '|', json.phone);",
+                  "}",
+                  "pm.test('Driver is active', function() { pm.expect(json.is_active).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Raju Singh\",\n  \"phone\": \"{{test_phone}}\",\n  \"licence_number\": \"MH0120220012345\",\n  \"licence_expiry\": \"2030-06-30\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/drivers/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "drivers", ""]
+            },
+            "description": "Registers a driver under your organisation.\n\n**Required fields:**\n- `name` — driver's full name\n- `phone` — 10-digit mobile number, unique within the organisation (auto-generated unique value for this session)\n- `licence_number` — driving licence number\n- `licence_expiry` — licence expiry date in `YYYY-MM-DD` format\n\n**Response:** HTTP 201 with `id` (integer driver ID). The `driver_id` is saved to the collection automatically.\n\n**Note:** The driver's phone number serves as the login credential for the FUELabc driver mobile app. It must be unique per organisation."
+          }
+        },
+        {
+          "name": "Bulk Register Drivers",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Generate 3 unique phone numbers for this batch",
+                  "var session = pm.collectionVariables.get('test_session') || 'TST';",
+                  "var base = parseInt('9' + Math.floor(Math.random() * 100000000 + 100000000).toString().substring(0,8));",
+                  "pm.collectionVariables.set('bulk_phone_1', String(base));",
+                  "pm.collectionVariables.set('bulk_phone_2', String(base + 1));",
+                  "pm.collectionVariables.set('bulk_phone_3', String(base + 2));",
+                  "console.log('[FUELabc] Bulk driver phones:', base, base+1, base+2);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var code = pm.response.code;",
+                  "pm.test('Status is 201 or 207', function() {",
+                  "    pm.expect([201, 207]).to.include(code);",
+                  "});",
+                  "var json = pm.response.json();",
+                  "var s = json.summary;",
+                  "console.log('[FUELabc] Bulk drivers | submitted:', s.submitted,",
+                  "    '| registered:', s.registered, '| failed:', s.failed);",
+                  "json.results.forEach(function(r) {",
+                  "    var icon = r.status === 'registered' ? '[OK]' : '[FAIL]';",
+                  "    console.log(icon, 'index=' + r.index, r.name, r.phone, '|', r.status,",
+                  "        r.driver_id ? '| driver_id=' + r.driver_id : '',",
+                  "        r.error ? '| error=' + JSON.stringify(r.error) : '');",
+                  "});",
+                  "// Save first registered driver_id if not already set",
+                  "if (!pm.collectionVariables.get('driver_id') || pm.collectionVariables.get('driver_id') === '') {",
+                  "    var reg = json.results.find(function(r) { return r.status === 'registered' && r.driver_id; });",
+                  "    if (reg) {",
+                  "        pm.collectionVariables.set('driver_id', String(reg.driver_id));",
+                  "        console.log('[FUELabc] driver_id set from bulk result:', reg.driver_id);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"drivers\": [\n    {\n      \"name\": \"Ramesh Kumar\",\n      \"phone\": \"{{bulk_phone_1}}\",\n      \"licence_number\": \"MH0120210011111\",\n      \"licence_expiry\": \"2029-03-31\"\n    },\n    {\n      \"name\": \"Suresh Yadav\",\n      \"phone\": \"{{bulk_phone_2}}\",\n      \"licence_number\": \"UP0220200022222\",\n      \"licence_expiry\": \"2030-06-30\"\n    },\n    {\n      \"name\": \"Dinesh Patel\",\n      \"phone\": \"{{bulk_phone_3}}\",\n      \"licence_number\": \"GJ0320190033333\",\n      \"licence_expiry\": \"2028-12-31\"\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/drivers/bulk/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "drivers", "bulk", ""]
+            },
+            "description": "Registers 3 drivers in a single call.\n\nHTTP response:\n- 201 if ALL registered successfully\n- 207 Multi-Status if any failures\n\nEach item is independent — a duplicate phone on item 2 does not stop items 1 or 3.\n\nThe test script prints a per-driver result table to the Postman console.\nIf no driver_id is set yet, the first registered driver_id is auto-saved.\n\nMax 200 drivers per batch."
+          }
+        },
+        {
+          "name": "List All Drivers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Total drivers in org:', json.length);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/drivers/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "drivers", ""]
+            },
+            "description": "Returns all active drivers registered under your organisation. Each entry includes name, phone number, licence details, and active status.\n\nUse this to verify driver registrations, find a specific driver's ID, or review the full driver roster before making assignments."
+          }
+        },
+        {
+          "name": "Assign Driver to Vehicle",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Guard: driver_id and vehicle_id are unquoted integers — empty = JSON parse error.",
+                  "var driverId = pm.collectionVariables.get('driver_id');",
+                  "var vehicleId = pm.collectionVariables.get('vehicle_id');",
+                  "if (!driverId || driverId === '') {",
+                  "    console.error('[FUELabc] BLOCKED: driver_id is empty. Run Register Driver (folder 2) first.');",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "if (!vehicleId || vehicleId === '') {",
+                  "    console.error('[FUELabc] BLOCKED: vehicle_id is empty. Run Register Vehicle (folder 1) first.');",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "console.log('[FUELabc] Assigning driver', driverId, 'to vehicle', vehicleId);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 — assignment created', function() { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Assignment is active', function() { pm.expect(json.is_active).to.be.true; });",
+                  "console.log('[FUELabc] Assigned:', json.driver_name, '→', json.vehicle_registration);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle_id\": \"{{vehicle_id}}\",\n  \"driver_id\": {{driver_id}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/assignments/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "assignments", ""]
+            },
+            "description": "Creates an active assignment linking a driver to a vehicle within your organisation.\n\n**Required fields:**\n- `vehicle_id` — UUID of the registered vehicle (auto-captured from folder 1)\n- `driver_id` — integer ID of the registered driver (auto-captured from folder 2)\n\n**Constraints:**\n- Only one active assignment per driver at a time\n- Only one active assignment per vehicle at a time\n- Both driver and vehicle must belong to the same organisation\n\n**Response:** HTTP 201 with `driver_name`, `vehicle_registration`, and `is_active: true`.\n\nOnce assigned, the driver can log into the FUELabc driver app and the vehicle is available for trip creation. Reassigning a driver to a different vehicle automatically deactivates the previous assignment."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Trip — Create",
+      "description": "Create and activate a trip. All fields are auto-populated from the vehicle, driver, and odometer values captured in folders 1 and 2.\n\n**Create Trip** — the main trip creation call. Accepts origin/destination coordinates and addresses, planned distance and duration, odometer start, fuel price, starting fuel level, and operating condition factors (load %, AC level, tyre pressure). Returns HTTP 201 with `trip_id` saved automatically. The response includes an `aem_prediction` block with pre-trip AEM estimates — expected fuel band, CPK band, total trip cost, optimal speed band, and a per-speed cost/range profile — computed immediately at trip creation.\n\n**Get Trip Status** — lightweight status check. Returns current trip status and `intelligence_ready` flag. Use this to verify the trip is in `active` state before streaming GPS pings.\n\nAfter creating a trip, proceed to folder 4 to stream GPS pings and log fuel events.",
+      "item": [
+        {
+          "name": "Create Trip",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ensure odometer_start has a numeric default (unquoted in JSON body — empty = parse error)",
+                  "var odoStart = pm.collectionVariables.get('odometer_start');",
+                  "if (!odoStart || odoStart === '') {",
+                  "    pm.collectionVariables.set('odometer_start', '28500');",
+                  "    odoStart = '28500';",
+                  "}",
+                  "// Calculate odometer_end = start + 43 km",
+                  "pm.collectionVariables.set('odometer_end', String(parseFloat(odoStart) + 43));",
+                  "// Ensure fuel_price has a default",
+                  "if (!pm.collectionVariables.get('fuel_price') || pm.collectionVariables.get('fuel_price') === '') {",
+                  "    pm.collectionVariables.set('fuel_price', '92.50');",
+                  "}",
+                  "// Guard: driver_id is unquoted integer — empty = JSON parse error. Abort early.",
+                  "var driverId = pm.collectionVariables.get('driver_id');",
+                  "if (!driverId || driverId === '') {",
+                  "    console.error('[FUELabc] BLOCKED: driver_id is empty. Run Register Driver (folder 2) first.');",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "// Guard: vehicle_id must be set",
+                  "var vehicleId = pm.collectionVariables.get('vehicle_id');",
+                  "if (!vehicleId || vehicleId === '') {",
+                  "    console.error('[FUELabc] BLOCKED: vehicle_id is empty. Run Register Vehicle (folder 1) first.');",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "// Unique external trip ID for correlation",
+                  "var extId = pm.collectionVariables.get('test_external_id');",
+                  "if (!extId || extId === '') {",
+                  "    extId = 'EXT-' + pm.collectionVariables.get('test_session') + '-001';",
+                  "    pm.collectionVariables.set('test_external_id', extId);",
+                  "}",
+                  "console.log('[FUELabc] Creating trip | vehicle:', vehicleId,",
+                  "    '| driver:', driverId, '| odo_start:', odoStart, '| extId:', extId);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 — trip created', function() { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "if (json && json.trip_id) {",
+                  "    pm.collectionVariables.set('trip_id', json.trip_id);",
+                  "    console.log('[FUELabc] ✅ Trip created | trip_id:', json.trip_id);",
+                  "    console.log('[FUELabc]    Vehicle:', json.vehicle, '| Driver:', json.driver, '| Status:', json.status);",
+                  "}",
+                  "pm.test('Trip status is active', function() {",
+                  "    pm.expect(json.status).to.equal('active');",
+                  "});",
+                  "// ── AEM Prediction Block ──────────────────────────────────────────────",
+                  "var pred = json.aem_prediction;",
+                  "if (pred) {",
+                  "    console.log('[FUELabc] ── AEM Pre-Trip Predictions ───────────────────────');",
+                  "    console.log('[FUELabc]   Route distance   :', pred.planned_distance_km, 'km');",
+                  "    console.log('[FUELabc]   Fuel price       :', pred.fuel_price_per_litre, '₹/L');",
+                  "    console.log('[FUELabc]   Expected fuel    :', pred.expected_fuel_l, 'L  (band:', pred.expected_fuel_band_l.min, '–', pred.expected_fuel_band_l.max, 'L)');",
+                  "    console.log('[FUELabc]   Expected CPK     :', pred.expected_cpk_inr, '₹/km  (band:', pred.expected_cpk_band_inr.min, '–', pred.expected_cpk_band_inr.max, '₹/km)');",
+                  "    console.log('[FUELabc]   Total trip cost  : ₹', pred.expected_total_cost_inr);",
+                  "    console.log('[FUELabc]   Realistic KMPL   :', pred.realistic_kmpl, 'km/L');",
+                  "    if (pred.optimal_speed_band) {",
+                  "        var ob = pred.optimal_speed_band;",
+                  "        console.log('[FUELabc]   Optimal speed    :', ob.low_kmh, '–', ob.high_kmh, 'km/h →', ob.coaching_note);",
+                  "    }",
+                  "    if (pred.planned_idle_fuel_l != null) {",
+                  "        console.log('[FUELabc]   Planned idle     :', pred.planned_idle_minutes, 'min →', pred.planned_idle_fuel_l, 'L idle fuel');",
+                  "    }",
+                  "    if (pred.speed_cost_profile && pred.speed_cost_profile.length) {",
+                  "        console.log('[FUELabc]   Speed cost profile:');",
+                  "        pred.speed_cost_profile.forEach(function(s) {",
+                  "            var tc = s.trip_cost_inr != null ? '  trip cost ₹' + s.trip_cost_inr : '';",
+                  "            console.log('[FUELabc]     ' + s.speed_kmh + ' km/h → ₹' + s.cost_per_km_inr + '/km  [' + s.zone + ']' + tc);",
+                  "        });",
+                  "    }",
+                  "    console.log('[FUELabc] ────────────────────────────────────────────────────');",
+                  "} else {",
+                  "    console.log('[FUELabc] aem_prediction not available (planned_distance_km may be missing).');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle_id\": \"{{vehicle_id}}\",\n  \"driver_id\": {{driver_id}},\n  \"origin_address\": \"Bhiwandi Warehouse, NH-48, Bhiwandi, Maharashtra\",\n  \"destination_address\": \"Dadar Market, Dadar West, Mumbai, Maharashtra\",\n  \"origin_lat\": 19.296100,\n  \"origin_lng\": 73.059300,\n  \"destination_lat\": 19.018200,\n  \"destination_lng\": 72.842700,\n  \"planned_distance_km\": 45.2,\n  \"planned_duration_min\": 90,\n  \"odometer_start_km\": {{odometer_start}},\n  \"fuel_price_per_litre\": {{fuel_price}},\n  \"starting_fuel_l\": 24.0,\n  \"external_trip_id\": \"{{test_external_id}}\",\n  \"factors\": {\n    \"passenger_count\": 1,\n    \"load_pct\": 60,\n    \"ac_level\": 0,\n    \"tyre_pressure_pct\": 95\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", ""]
+            },
+            "description": "Creates and immediately activates a trip. All fields use collection variables captured from previous requests — `vehicle_id`, `driver_id`, `odometer_start`, and `fuel_price` are all set automatically.\n\n**Key fields:**\n- `vehicle_id` / `driver_id` — must be registered in your organisation\n- `origin_address` / `destination_address` — human-readable route labels\n- `origin_lat`, `origin_lng`, `destination_lat`, `destination_lng` — WGS84 coordinates (max 6 decimal places)\n- `planned_distance_km` — planned route distance. Required for AEM pre-trip prediction\n- `planned_duration_min` — planned trip duration. Used to derive average speed for the AEM estimate\n- `odometer_start_km` — current odometer reading (unquoted number in JSON body)\n- `fuel_price_per_litre` — diesel/petrol price per litre in INR, locked at trip start\n- `starting_fuel_l` — starting tank level. Auto-creates the START fuel event — do not log a separate START fuel event when this is set\n- `external_trip_id` — your own trip reference ID for correlation\n\n---\n\n**`factors` block — declare operating conditions (all optional; AEM uses neutral defaults if omitted):**\n\n| Field | Unit | Range | Example | Notes |\n|---|---|---|---|---|\n| `passenger_count` | Total occupants incl. driver (integer) | 1–6 | `1` = driver only, `3` = driver + 2 | Passenger-class vehicles only |\n| `load_pct` | Payload as % of vehicle capacity | 0–100 | `60` = 60% loaded, `100` = full load | Cargo-class vehicles only |\n| `ac_level` | AC intensity level (integer) | 0–5 | `0` = off, `3` = medium, `5` = max AC | |\n| `tyre_pressure_pct` | Tyre pressure as % of recommended | 0–150 | `100` = optimal, `85` = 15% under-inflated | |\n\n**Note:** `UF` (Use Factor / vehicle wear) is auto-derived from the odometer — it cannot be declared.\n\n---\n\n**Response:** HTTP 201 with `trip_id` (UUID) saved automatically, plus an `aem_prediction` block with pre-trip fuel band, CPK band, total trip cost estimate, optimal speed band, and per-speed cost/range profile."
+          }
+        },
+        {
+          "name": "Get Trip Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Trip status:', json.status, '| Analysis:', json.analysis_status, '| Intelligence ready:', json.intelligence_ready);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/status/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "status", ""]
+            },
+            "description": "Returns the current status of a trip.\n\n**Response fields:**\n- `status` — trip lifecycle: `assigned`, `pre_trip`, `active`, `completed`, or `cancelled`\n- `analysis_status` — AEM engine status: `pending`, `processing`, `completed`, or `failed`\n- `intelligence_ready` — `true` when AEM has finished and the full intelligence report is available\n- `created_at` / `completed_at` — timestamps\n\nUse this after Create Trip to confirm the trip is in `active` status before streaming GPS pings. Also use it as a polling check after completing a trip — when `intelligence_ready: true`, proceed to Get Trip Intelligence."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Trip — GPS Pings & Fuel",
+      "description": "Stream GPS data and record fuel events during an active trip.\n\n**Update Factor Mid-Trip** — declare a revised operating condition mid-route (e.g. partial cargo offload, AC switched on). The AEM engine re-anchors fuel efficiency from `segment_from_km` onwards. Can be called multiple times during a trip.\n\n**Send GPS Pings — Batch 1 & 2** — each batch pre-generates 15 GPS pings with real current UTC timestamps at 10-second intervals, covering a simulated route from Bhiwandi to Dadar (Mumbai). The pre-request script builds the batch payload and sets `gps_pings_batch` automatically — no manual data entry needed. Run both batches to simulate a meaningful driving trace for AEM analysis.\n\n**Log Fuel — START Level** — automatically skipped because `starting_fuel_l` in Create Trip already creates this event. Only use this request if you remove `starting_fuel_l` from the Create Trip body.\n\n**Log Fuel — REFILL** — records a mid-trip refill at a fuel station. Provide litres added, tank level after refill, and station details. Multiple REFILLs per trip are allowed.\n\nAfter completing this folder, proceed to folder 5 to complete the trip and fetch intelligence.",
+      "item": [
+        {
+          "name": "Update Factor Mid-Trip (Load Change)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Factor code is LF', function() { pm.expect(json.factor_code).to.equal('LF'); });",
+                  "console.log('[FUELabc] Factor declared | code:', json.factor_code, '| declared_value:', json.declared_value, '| segment_from_km:', json.segment_from_km, '| at:', json.declared_at);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"factor_code\": \"LF\",\n  \"declared_value\": 30,\n  \"segment_from_km\": 22.5\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/factors/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "factors", ""]
+            },
+            "description": "Updates a correction factor mid-trip (e.g. partial cargo offload, AC switched on).\n\nThe AEM engine re-anchors efficiency from `segment_from_km` onwards using the new factor value.\n\n---\n\n**Factor codes and `declared_value` units:**\n\n| `factor_code` | `declared_value` unit | Range | Example |\n|---|---|---|---|\n| `PF` | Total occupants incl. driver (integer) | 1–6 | `1` = driver only, `3` = driver + 2 passengers |\n| `LF` | Payload as % of vehicle capacity (number) | 0–100 | `60` = 60% loaded, `100` = fully loaded |\n| `ACF` | AC intensity level (integer) | 0–5 | `0` = AC off, `3` = medium, `5` = maximum |\n| `TPF` | Tyre pressure as % of recommended (number) | 0–150 | `100` = optimal, `85` = 15% under-inflated |\n\n**Note:** `UF` (Use Factor) cannot be declared — it is auto-derived from the vehicle odometer.\n\n**`segment_from_km`** (optional): trip odometer km where the new value takes effect. Omit on the first declaration before movement starts."
+          }
+        },
+        {
+          "name": "Send GPS Pings — Batch 1 (Current Timestamps)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Generate 15 pings with real current timestamps (last 150 seconds)",
+                  "var now = new Date();",
+                  "var pings = [];",
+                  "var baseLat = 19.2961;",
+                  "var baseLng = 73.0593;",
+                  "for (var i = 0; i < 15; i++) {",
+                  "    var t = new Date(now.getTime() - ((14 - i) * 10000));",
+                  "    var lat = parseFloat((baseLat - (i * 0.00630)).toFixed(6));",
+                  "    var lng = parseFloat((baseLng - (i * 0.00620)).toFixed(6));",
+                  "    var spd = parseFloat((40 + Math.random() * 25).toFixed(1));",
+                  "    pings.push({",
+                  "        lat: lat,",
+                  "        lng: lng,",
+                  "        speed_kmh: spd,",
+                  "        recorded_at: t.toISOString(),",
+                  "        source_message_id: 'B1-' + now.getTime() + '-' + i",
+                  "    });",
+                  "}",
+                  "pm.collectionVariables.set('gps_pings_batch', JSON.stringify(pings));",
+                  "console.log('[FUELabc] Generated', pings.length, 'pings from', pings[0].recorded_at, 'to', pings[14].recorded_at);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Pings accepted > 0', function() { pm.expect(json.accepted).to.be.above(0); });",
+                  "console.log('[FUELabc] Batch 1 — submitted:', json.submitted, '| accepted:', json.accepted);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pings\": {{gps_pings_batch}}}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/pings/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "pings", ""]
+            },
+            "description": "Streams a batch of 15 GPS pings to the active trip.\n\nThe pre-request script automatically generates ping data:\n- 15 pings at 10-second intervals (150 seconds of driving)\n- Real current UTC timestamps — no manual time entry needed\n- Coordinates simulate the Bhiwandi → Dadar (Mumbai) route\n- Speed values randomised between 40–65 km/h\n- Unique `source_message_id` per ping for server-side deduplication\n\nThe generated batch is stored in `gps_pings_batch` and injected into the request body via `{{gps_pings_batch}}`.\n\n**Partner requirement:** GPS pings must be sent at 10-second intervals during an active trip. Each batch can contain multiple pings. The server deduplicates by `source_message_id` — duplicate pings are silently ignored.\n\nRun **Batch 2** immediately after to extend the driving trace."
+          }
+        },
+        {
+          "name": "Send GPS Pings — Batch 2 (Continued Route)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Second batch — continues from where batch 1 ended",
+                  "var now = new Date();",
+                  "var pings = [];",
+                  "var baseLat = 19.2055;",
+                  "var baseLng = 72.9968;",
+                  "for (var i = 0; i < 15; i++) {",
+                  "    var t = new Date(now.getTime() - ((14 - i) * 10000));",
+                  "    var lat = parseFloat((baseLat - (i * 0.00590)).toFixed(6));",
+                  "    var lng = parseFloat((baseLng - (i * 0.00580)).toFixed(6));",
+                  "    var spd = parseFloat((35 + Math.random() * 30).toFixed(1));",
+                  "    pings.push({",
+                  "        lat: lat,",
+                  "        lng: lng,",
+                  "        speed_kmh: spd,",
+                  "        recorded_at: t.toISOString(),",
+                  "        source_message_id: 'B2-' + now.getTime() + '-' + i",
+                  "    });",
+                  "}",
+                  "pm.collectionVariables.set('gps_pings_batch', JSON.stringify(pings));",
+                  "console.log('[FUELabc] Generated batch 2 —', pings.length, 'pings.');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Pings accepted > 0', function() { pm.expect(json.accepted).to.be.above(0); });",
+                  "console.log('[FUELabc] Batch 2 — submitted:', json.submitted, '| accepted:', json.accepted);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"pings\": {{gps_pings_batch}}}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/pings/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "pings", ""]
+            },
+            "description": "Second GPS ping batch — continues the simulated route from the midpoint between Bhiwandi and Dadar.\n\nIdentical mechanism to Batch 1: 15 pings at 10-second intervals, auto-generated with real current timestamps and unique `source_message_id` values. Speed values randomised between 35–65 km/h.\n\nSending two batches gives the AEM engine a richer GPS trace to work with, improving the quality of variance and route deviation analysis in the post-trip intelligence report."
+          }
+        },
+        {
+          "name": "Log Fuel — START Level (skip if starting_fuel_l used in Create Trip)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// IMPORTANT: Create Trip already sends starting_fuel_l=24.0 which auto-creates",
+                  "// the START FuelEvent on the server. Sending it again causes a duplicate",
+                  "// and will fail AEM analysis with MultipleObjectsReturned.",
+                  "//",
+                  "// This request is only needed when Create Trip was called WITHOUT starting_fuel_l.",
+                  "// Since the Postman collection's Create Trip includes starting_fuel_l, this",
+                  "// request is SKIPPED automatically to prevent the duplicate.",
+                  "//",
+                  "// To use this request: remove starting_fuel_l from Create Trip body first.",
+                  "console.log('[FUELabc] SKIPPING Log Fuel START — already created by Create Trip (starting_fuel_l=24.0).');",
+                  "console.log('[FUELabc] Remove starting_fuel_l from Create Trip body if you want to log START separately.');",
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// If this runs, it means starting_fuel_l was removed from Create Trip.",
+                  "pm.test('Status 201 or 409', function() {",
+                  "    pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "var json = pm.response.json();",
+                  "if (pm.response.code === 409) {",
+                  "    console.warn('[FUELabc] 409 Conflict: START already exists. Created automatically by Create Trip (starting_fuel_l). This request is redundant.');",
+                  "} else {",
+                  "    console.log('[FUELabc] Fuel START logged | level:', json.tank_level_litres, 'L');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_type\": \"START\",\n  \"tank_level_litres\": 24.0,\n  \"odometer_reading\": {{odometer_start}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/fuel/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "fuel", ""]
+            },
+            "description": "SKIPPED automatically when running in sequence.\n\nThe START FuelEvent is created automatically by Create Trip when starting_fuel_l is provided.\nSending it again would create a duplicate and crash AEM analysis.\n\nThis request is only needed if you deliberately removed starting_fuel_l from the Create Trip body.\nIn that case, remove the pm.execution.skipRequest() line from the pre-request script."
+          }
+        },
+        {
+          "name": "Log Fuel — REFILL (Mid-Trip)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('odometer_start') || pm.collectionVariables.get('odometer_start') === '') {",
+                  "    pm.collectionVariables.set('odometer_start', '28500');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function() { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Fuel REFILL logged | added:', json.litres_added, 'L | cost: ₹', json.total_cost);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event_type\": \"REFILL\",\n  \"tank_level_litres\": 18.0,\n  \"litres_added\": 15.0,\n  \"total_cost\": 1387.50,\n  \"station_details\": \"HP Petrol Pump, NH-48 Bhiwandi\",\n  \"odometer_reading\": {{odometer_start}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/fuel/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "fuel", ""]
+            },
+            "description": "Records a mid-trip fuel refill event.\n\n**Required fields:**\n- `event_type` — must be `REFILL` for a mid-trip top-up\n- `tank_level_litres` — tank level after the refill (post-fill reading)\n- `litres_added` — quantity added in litres\n- `total_cost` — total paid in INR (litres × price per litre)\n\n**Optional fields:**\n- `station_details` — fuel station name/location for the audit trail\n- `odometer_reading` — odometer at the time of refill\n\nMultiple REFILL events per trip are allowed. The AEM engine incorporates all REFILL amounts when computing actual fuel consumed: `actual_fuel = starting_fuel + total_refills − ending_fuel`.\n\n**Note:** `START` and `END` event types are managed automatically by Create Trip (`starting_fuel_l`) and Complete Trip (`ending_fuel_l`). Attempting to create a duplicate START or END returns HTTP 409 Conflict."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Trip — Complete & Intelligence",
+      "description": "End the trip and retrieve the AEM intelligence report.\n\n**Complete Trip** — marks the trip as completed with final odometer reading and ending fuel level. Triggers the AEM analysis engine to run asynchronously in the background. Returns HTTP 200 with `status: completed`.\n\n**Poll — Wait for Intelligence** — lightweight status check (same endpoint as Get Trip Status). Poll this after completing a trip. When `intelligence_ready: true`, the full intelligence report is available.\n\n**Get Trip Intelligence** — the core composite intelligence endpoint. Returns fuel intelligence (expected vs actual litres, variance, siphoning flags), cost intelligence (CPK band, overrun/saving in INR), risk level, driver discipline score (0–100), speed intelligence (per-speed cost/range, trip feasibility, remaining range), and an insight block with headline and recommended action. The Postman console prints a formatted full report after each call.\n\n**Retry Failed Analysis** — re-queues AEM analysis if `analysis_status` is `failed`. Returns HTTP 202 (retry queued) or HTTP 409 (not needed — already completed or processing).\n\n**Cancel Trip** — use this instead of Complete Trip if you want to abandon a trip without triggering AEM analysis.",
+      "item": [
+        {
+          "name": "Complete Trip",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Guard: odometer_end must be a number (unquoted in JSON body)",
+                  "var odoEnd = pm.collectionVariables.get('odometer_end');",
+                  "if (!odoEnd || odoEnd === '') {",
+                  "    var odoStart = parseFloat(pm.collectionVariables.get('odometer_start') || '28500');",
+                  "    pm.collectionVariables.set('odometer_end', String(odoStart + 43));",
+                  "    console.log('[FUELabc] odometer_end was empty — defaulted to', odoStart + 43);",
+                  "}",
+                  "var tripId = pm.collectionVariables.get('trip_id');",
+                  "if (!tripId || tripId === '') {",
+                  "    console.error('[FUELabc] trip_id is not set. Run Create Trip first (folder 3).');",
+                  "}",
+                  "console.log('[FUELabc] Completing trip:', tripId, '| odometer_end:', pm.collectionVariables.get('odometer_end'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Trip status is completed', function() { pm.expect(json.status).to.equal('completed'); });",
+                  "console.log('[FUELabc] Trip completed at:', json.end_time, '| distance:', json.distance_km, 'km');",
+                  "console.log('[FUELabc] AEM running. Wait 5-10 seconds then call Get Intelligence.');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"odometer_end_km\": {{odometer_end}},\n  \"ending_fuel_l\": 16.5\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/complete/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "complete", ""]
+            },
+            "description": "Marks the trip as completed and triggers the AEM analysis engine to run asynchronously.\n\n**Required fields:**\n- `odometer_end_km` — final odometer reading in km (auto-calculated as odometer_start + 43 km)\n\n**Optional fields:**\n- `ending_fuel_l` — tank level at trip end in litres. When provided, AEM uses this alongside `starting_fuel_l` and any REFILL events to compute actual fuel consumed\n\n**Response:** HTTP 200 with `status: completed`, `end_time`, and `distance_km` (GPS-tracked actual distance).\n\n**What happens after:** The AEM engine reads the full GPS trace, applies the AEM formula with declared correction factors, computes the DEPB (Dynamic Expected Performance Band), compares against actual consumption, assigns risk level, and scores the driver. This takes 1–10 seconds depending on trip length.\n\nAfter calling this, wait a few seconds then run **Poll — Wait for Intelligence** to check readiness."
+          }
+        },
+        {
+          "name": "Poll — Wait for Intelligence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Analysis status:', json.analysis_status, '| Ready:', json.intelligence_ready);",
+                  "if (!json.intelligence_ready) {",
+                  "    console.log('[FUELabc] Not ready yet — wait a few seconds and re-run this request or call Get Intelligence.');",
+                  "} else {",
+                  "    console.log('[FUELabc] Intelligence ready! Run Get Trip Intelligence now.');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/status/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "status", ""]
+            },
+            "description": "Lightweight status check to determine when AEM analysis is ready.\n\n**Response fields:**\n- `status` — trip lifecycle status (`active`, `completed`, `cancelled`)\n- `analysis_status` — AEM engine status (`pending`, `processing`, `completed`, `failed`)\n- `intelligence_ready` — `true` when analysis is complete and intelligence data is available\n\n**When to poll:** After calling Complete Trip, wait 3–5 seconds then run this request. If `intelligence_ready` is still `false`, wait a few more seconds and re-run. For long trips with many GPS pings, analysis may take up to 15 seconds.\n\nOnce `intelligence_ready: true`, proceed to **Get Trip Intelligence** for the full report. Alternatively, subscribe to the `trip.intelligence.ready` webhook event to receive a push notification instead of polling."
+          }
+        },
+        {
+          "name": "Get Trip Intelligence (Full Composite)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var code = pm.response.code;",
+                  "if (code === 202) {",
+                  "    console.log('[FUELabc] Analysis still processing. Wait a few seconds and retry.');",
+                  "    return;",
+                  "}",
+                  "pm.test('Status 200 — intelligence ready', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "// Print the full intelligence summary to console",
+                  "console.log('');",
+                  "console.log('══════════════════════════════════════════════');",
+                  "console.log(' FUELabc TRIP INTELLIGENCE REPORT');",
+                  "console.log('══════════════════════════════════════════════');",
+                  "console.log(' Trip ID:   ', json.trip_id);",
+                  "console.log(' Vehicle:   ', json.vehicle);",
+                  "console.log(' Driver:    ', json.driver);",
+                  "if (json.route) {",
+                  "    console.log(' Route:      ' + (json.route.origin || '?') + ' → ' + (json.route.destination || '?'));",
+                  "    console.log(' Distance:   ' + json.route.actual_km + ' km (planned ' + json.route.planned_km + ' km)');",
+                  "}",
+                  "if (json.risk) {",
+                  "    console.log(' Risk:       ' + json.risk.level.toUpperCase());",
+                  "}",
+                  "if (json.fuel_intelligence) {",
+                  "    var fi = json.fuel_intelligence;",
+                  "    console.log(' Fuel:       Expected ' + fi.expected_band_l.min + '–' + fi.expected_band_l.max + ' L | Actual ' + fi.actual_l + ' L | Variance ' + fi.variance_litres + ' L (' + fi.variance_pct + '%)');",
+                  "    if (fi.excess_cost_inr) console.log(' Excess cost: ₹' + fi.excess_cost_inr + ' (' + fi.excess_litres + ' L excess)');",
+                  "    if (fi.idle_excess_hours > 0) console.log(' Idle excess: ' + fi.idle_excess_hours + ' hrs — ₹' + fi.idle_excess_cost_inr);",
+                  "    if (fi.siphoning_litres) console.log(' SIPHONING:  ' + fi.siphoning_litres + ' L unexplained loss');",
+                  "}",
+                  "if (json.cost_intelligence) {",
+                  "    var ci = json.cost_intelligence;",
+                  "    console.log(' CPK:        Expected ₹' + ci.expected_cpk_inr.min + '–' + ci.expected_cpk_inr.max + '/km | Actual ₹' + ci.actual_cpk_inr + '/km');",
+                  "    if (ci.trip_cost_overrun_inr !== null) {",
+                  "        var sign = ci.trip_cost_overrun_inr >= 0 ? 'OVERRUN' : 'SAVING';",
+                  "        console.log(' ' + sign + ':    ₹' + Math.abs(ci.trip_cost_overrun_inr) + ' | CPK overage: ' + ci.cpk_overage_pct + '%');",
+                  "    }",
+                  "}",
+                  "if (json.driver_discipline) {",
+                  "    var dd = json.driver_discipline;",
+                  "    console.log(' Driver score: ' + dd.trip_score + '/100 (' + dd.band + ')');",
+                  "    console.log(' Speed miss: ' + dd.speed_band_miss_km + ' km (' + dd.speed_band_miss_pct + '%) | Optimal: ' + dd.optimal_speed_kmh.low_kmh + '–' + dd.optimal_speed_kmh.high_kmh + ' km/h');",
+                  "}",
+                  "if (json.speed_intelligence) {",
+                  "    var si = json.speed_intelligence;",
+                  "    console.log('');",
+                  "    console.log(' SPEED INTELLIGENCE');",
+                  "    console.log(' Start fuel: ' + si.starting_fuel_l + ' L | End fuel: ' + si.ending_fuel_l + ' L');",
+                  "    if (si.trip_feasibility) {",
+                  "        var feas = si.trip_feasibility;",
+                  "        var feasStr = feas.feasible ? '✓ FEASIBLE' : '✗ INSUFFICIENT FUEL';",
+                  "        console.log(' Feasibility: ' + feasStr + ' — ' + feas.note);",
+                  "    }",
+                  "    if (si.remaining_range) {",
+                  "        var rr = si.remaining_range;",
+                  "        console.log(' Remaining range: ' + rr.range_at_optimal_speed_km + ' km at ' + rr.optimal_speed_kmh + ' km/h (' + rr.fuel_remaining_l + ' L remaining)');",
+                  "    }",
+                  "    if (si.optimal_speed_band && si.optimal_speed_band.low_kmh) {",
+                  "        var ob = si.optimal_speed_band;",
+                  "        console.log(' Optimal band: ' + ob.low_kmh + '–' + ob.high_kmh + ' km/h | Peak: ' + ob.peak_mileage_kmpl + ' km/L @ ' + ob.peak_speed_kmh + ' km/h | Best CPK: ₹' + (ob.best_cost_per_km_inr || 'N/A') + '/km');",
+                  "    }",
+                  "    if (si.speed_profile && si.speed_profile.length > 0) {",
+                  "        console.log(' Speed Profile:');",
+                  "        console.log('   Speed  Mileage  Efficiency  Cost/km    Range      Zone');",
+                  "        si.speed_profile.forEach(function(p) {",
+                  "            console.log('   ' + String(p.speed_kmh + ' km/h').padEnd(8) + String(p.mileage_kmpl + ' km/L').padEnd(10) + String(p.efficiency_pct + '%').padEnd(12) + String(p.cost_per_km_inr ? '₹' + p.cost_per_km_inr + '/km' : 'idle').padEnd(11) + String(p.range_km ? p.range_km + ' km' : '—').padEnd(11) + p.zone.toUpperCase());",
+                  "        });",
+                  "    }",
+                  "}",
+                  "if (json.insight) {",
+                  "    console.log('');",
+                  "    console.log(' INSIGHT: ' + json.insight.headline);",
+                  "    if (json.insight.top_issues && json.insight.top_issues.length > 0) {",
+                  "        json.insight.top_issues.forEach(function(issue) {",
+                  "            console.log('   • ' + issue);",
+                  "        });",
+                  "    }",
+                  "    console.log(' ACTION: ' + json.insight.recommended_action);",
+                  "}",
+                  "console.log('══════════════════════════════════════════════');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/intelligence/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "intelligence", ""]
+            },
+            "description": "Fetches the full composite AEM intelligence report for the completed trip.\n\n**HTTP 200** — intelligence is ready. **HTTP 202** — still processing; retry in a few seconds.\n\n**Response blocks:**\n\n`fuel_intelligence` — expected fuel band (min/max litres), actual litres consumed, variance % and litres (signed: negative = under-expected, positive = over), excess litres and excess cost in INR, idle excess hours and cost, siphoning detection with unexplained loss estimate.\n\n`cost_intelligence` — expected CPK band (INR/km), actual CPK, total trip cost, overrun/saving vs expected (positive = over budget, negative = saving).\n\n`risk` — risk level (NONE/LOW/MEDIUM/HIGH), four leakage flags (`possible_siphoning`, `unauthorised_stop`, `payload_mismatch`, `behavioural_pattern`), and human-readable flag notes.\n\n`driver_discipline` — trip score (0–100), score band, speed band miss in km and %, optimal speed band, idle minutes, route deviation score.\n\n`speed_intelligence` — starting and ending fuel level, trip feasibility assessment, remaining range estimate, optimal speed band with coaching note, and a per-speed profile (CPK, range, zone, trip cost).\n\n`insight` — headline summary, top issue list, and recommended action — directly actionable for fleet operators.\n\nThe Postman console prints a formatted full report after each call covering all blocks above."
+          }
+        },
+        {
+          "name": "Retry Failed Analysis",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('trip_id') || pm.collectionVariables.get('trip_id') === '') {",
+                  "    console.error('[FUELabc] BLOCKED: trip_id not set. Run Create Trip first.');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var code = pm.response.code;",
+                  "if (code === 202) {",
+                  "    pm.test('Retry queued (202)', function() { pm.response.to.have.status(202); });",
+                  "    var json = pm.response.json();",
+                  "    console.log('[FUELabc] Retry queued. Status:', json.analysis_status);",
+                  "    console.log('[FUELabc] Next step: wait ~5 seconds, then run \"Get Trip Intelligence\"');",
+                  "} else if (code === 409) {",
+                  "    var json = pm.response.json();",
+                  "    console.log('[FUELabc] Retry not needed (409):', json.detail);",
+                  "} else {",
+                  "    pm.test('Unexpected status', function() { pm.expect(code).to.be.oneOf([202, 409]); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "raw", "raw": "" },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/intelligence/retry/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "intelligence", "retry", ""]
+            },
+            "description": "Re-queues AEM analysis when `analysis_status` is `failed` or stuck on `pending`.\n\n**When to use:**\nCall this if `GET /intelligence/` returns `analysis_status: failed`. The AEM engine will be re-triggered asynchronously.\n\n**Response codes:**\n- `202 Accepted` — retry queued. Wait ~5 seconds, then call `GET /intelligence/` again.\n- `409 Conflict` — analysis already completed or currently processing (no retry needed).\n- `400 Bad Request` — trip is not in `completed` status.\n\n**Root cause of failures:**\nThe most common cause is a duplicate START fuel event. This is now prevented by the backend (returns 409 if you try to log a duplicate START/END). If you encounter a failure, check the fuel events for this trip."
+          }
+        },
+        {
+          "name": "Cancel Trip (Alternative)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Trip cancelled. Status:', json.status);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "raw", "raw": "" },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/trips/{{trip_id}}/cancel/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "trips", "{{trip_id}}", "cancel", ""]
+            },
+            "description": "Cancels the active trip. No AEM analysis runs — the trip is closed without any intelligence output.\n\nUse this instead of **Complete Trip** when:\n- The trip was created by mistake\n- The vehicle did not actually depart\n- You need to abandon an in-progress test run and start fresh\n\n**Response:** HTTP 200 with `status: cancelled`. The trip cannot be re-activated after cancellation — create a new trip instead.\n\n**Note:** After cancelling, run **Reset Test Session** (folder 0) before starting a new end-to-end test to regenerate fresh registration numbers and IDs."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Scoring & Reporting",
+      "description": "Aggregate analytics across trips, drivers, and the full fleet.\n\n**Driver Score** — returns the driver's rolling 30-day score (0–100) with trend direction (Improving / Stable / Declining), score band (Excellent / Acceptable / Poor / Critical), top issue category, dispute risk level, and the last 10 trip-level score breakdowns. Score components: Speed adherence 30%, Fuel variance 30%, Idle compliance 25%, Route adherence 15%.\n\n**Fleet Intelligence Summary** — org-wide aggregated metrics for a date range (pre-request script sets last 30 days automatically). Returns total trips, distance, fleet fuel variance %, total excess fuel litres, estimated leakage cost in INR, HIGH-risk trip count, siphoning flag count, and an insight summary.\n\n**Monthly Vehicle Report** — per-vehicle monthly report including total trips, fuel leakage estimate in INR, ROI projection, and a downloadable PDF report URL. Month defaults to the current month automatically. Filter by `vehicle_id` by enabling the optional query parameter.",
+      "item": [
+        {
+          "name": "Driver Score (Monthly + Recent Trips)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Driver:', json.driver_name, '| Monthly score:', json.monthly_score, '(' + json.monthly_band + ')', '| Trend:', json.trend);",
+                  "console.log('[FUELabc] Top issue:', json.top_issue, '| Dispute risk:', json.dispute_risk_level);",
+                  "console.log('[FUELabc] Recent trips count:', json.recent_trips.length);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/drivers/{{driver_id}}/score/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "drivers", "{{driver_id}}", "score", ""]
+            },
+            "description": "Returns the driver's current rolling 30-day performance score and recent trip history.\n\n**Response fields:**\n- `monthly_score` — 0–100 composite score for the last 30 days\n- `monthly_band` — score band: `excellent` (80–100), `acceptable` (60–79), `poor` (40–59), `critical` (0–39)\n- `trend` — `improving`, `stable`, or `declining` (compares two 2-week windows)\n- `top_issue` — primary performance weakness: `speed`, `idle`, `variance`, `route`, or `none`\n- `dispute_risk_level` — `low`, `medium`, or `high` — indicates likelihood of a driver disputing a flag\n- `trips_counted` — number of trips included in the monthly score\n- `recent_trips` — last 10 trip-level score breakdowns with component scores (speed adherence, fuel variance, idle compliance, route adherence)\n\n**Score components and weights:** Speed adherence 30% · Fuel variance 30% · Idle compliance 25% · Route adherence 15%"
+          }
+        },
+        {
+          "name": "Fleet Intelligence Summary",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Set period to last 30 days",
+                  "var end = new Date();",
+                  "var start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);",
+                  "var fmt = function(d) { return d.toISOString().split('T')[0]; };",
+                  "pm.collectionVariables.set('period_start_30d', fmt(start));",
+                  "pm.collectionVariables.set('period_end_today', fmt(end));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Fleet:', json.organisation);",
+                  "console.log('[FUELabc] Total trips:', json.total_trips, '| Distance:', json.total_distance_km, 'km');",
+                  "console.log('[FUELabc] Fleet variance:', json.fleet_fuel_variance_pct, '% | Excess fuel:', json.total_excess_fuel_l, 'L');",
+                  "console.log('[FUELabc] Leakage cost: ₹' + json.total_fuel_leakage_cost_inr);",
+                  "console.log('[FUELabc] Risk — HIGH:', json.high_risk_trips, '| Siphoning flags:', json.siphoning_flags);",
+                  "console.log('[FUELabc] Insight:', json.insight);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/fleet/intelligence/?period_start={{period_start_30d}}&period_end={{period_end_today}}",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "fleet", "intelligence", ""],
+              "query": [
+                { "key": "period_start", "value": "{{period_start_30d}}" },
+                { "key": "period_end",   "value": "{{period_end_today}}" }
+              ]
+            },
+            "description": "Returns aggregated fleet-level intelligence for a date range. The pre-request script sets `period_start` to 30 days ago and `period_end` to today automatically — no manual date entry needed.\n\n**Response fields:**\n- `organisation` — organisation name\n- `total_trips` — number of completed trips in the period\n- `total_distance_km` — total kilometres driven\n- `fleet_fuel_variance_pct` — average fuel variance across all trips (%)\n- `total_excess_fuel_l` — total excess fuel consumed above the AEM benchmark (litres)\n- `total_fuel_leakage_cost_inr` — estimated cost of excess fuel in INR\n- `high_risk_trips` — count of HIGH-risk trips\n- `siphoning_flags` — count of trips with the `possible_siphoning` flag\n- `insight` — headline insight string for the period\n\nUse `period_start` and `period_end` query params (format `YYYY-MM-DD`) to scope to any date range."
+          }
+        },
+        {
+          "name": "Monthly Vehicle Report",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Set current month in YYYY-MM format",
+                  "var now = new Date();",
+                  "var mm = String(now.getUTCMonth() + 1).padStart(2, '0');",
+                  "var currentMonth = now.getUTCFullYear() + '-' + mm;",
+                  "pm.collectionVariables.set('test_month', currentMonth);",
+                  "console.log('[FUELabc] Fetching monthly report for:', currentMonth);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Monthly reports returned:', json.length);",
+                  "json.forEach(function(r) {",
+                  "    console.log('  ' + r.registration_number + ' | trips:', r.total_trips,",
+                  "        '| leakage: ₹' + r.fuel_leakage_estimate_inr,",
+                  "        '| ROI: ₹' + r.roi_projection_inr);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/reporting/monthly/?month={{test_month}}",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "reporting", "monthly", ""],
+              "query": [
+                { "key": "month",      "value": "{{test_month}}" },
+                { "key": "vehicle_id", "value": "{{vehicle_id}}", "disabled": true }
+              ]
+            },
+            "description": "Returns monthly vehicle performance reports for your organisation. The pre-request script sets `month` to the current month (`YYYY-MM`) automatically.\n\n**Response fields (per vehicle):**\n- `registration_number` — vehicle plate number\n- `total_trips` — trips completed in the month\n- `fuel_leakage_estimate_inr` — estimated fuel cost leakage vs AEM benchmark, in INR\n- `roi_projection_inr` — projected annual savings if leakage is eliminated\n- `report_pdf_url` — absolute URL to the downloadable monthly PDF report (valid download link)\n\n**Query parameters:**\n- `month` — required, format `YYYY-MM` (auto-set to current month)\n- `vehicle_id` — optional, enable via Params tab to scope the report to a single vehicle\n\nPDF reports are generated by FUELabc and stored on the report server. The URL returned is a direct download link."
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Webhooks",
+      "description": "Register and manage push notification endpoints for asynchronous event delivery.\n\nFUELabc dispatches signed HTTP POST payloads to your registered URL when key events occur. Payloads are signed with HMAC-SHA256 using a per-webhook secret — verify the `X-FUELabc-Signature` header on your server to authenticate delivery.\n\n**Supported events:**\n- `trip.intelligence.ready` — AEM analysis completed for a trip\n- `model.request.approved` — a vehicle model request was approved and the vehicle is now registered\n- `model.request.rejected` — a vehicle model request was rejected\n\n**Default test URL:** `https://httpbin.org/post` — a public echo service that accepts any POST and returns HTTP 200 with the full request body. No server setup needed to explore webhook payloads.\n\n**For production:** replace `https://httpbin.org/post` with your own HTTPS endpoint. The delivery engine retries up to 3 times with exponential backoff on non-2xx responses.",
+      "item": [
+        {
+          "name": "Register Webhook (httpbin test receiver)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function() { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "if (json && json.id) {",
+                  "    pm.collectionVariables.set('webhook_id', json.id);",
+                  "    console.log('[FUELabc] webhook_id set:', json.id);",
+                  "    console.log('[FUELabc] *** SECRET (save this — shown once):', json.secret, '***');",
+                  "    console.log('[FUELabc] Events subscribed:', JSON.stringify(json.events));",
+                  "    console.log('[FUELabc] URL:', json.url);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://httpbin.org/post\",\n  \"events\": [\n    \"trip.intelligence.ready\",\n    \"model.request.approved\",\n    \"model.request.rejected\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/partner/v1/webhooks/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "webhooks", ""]
+            },
+            "description": "Registers a webhook endpoint to receive push notifications when key events occur.\n\n**Request body:**\n- `url` — your HTTPS endpoint URL. Default uses `https://httpbin.org/post` (public echo service — no server needed for testing)\n- `events` — array of event types to subscribe to\n\n**Supported event types:**\n- `trip.intelligence.ready` — fires when AEM analysis completes for a trip\n- `model.request.approved` — fires when a vehicle model addition request is approved\n- `model.request.rejected` — fires when a vehicle model addition request is rejected\n\n**Response:** HTTP 201 with `id` (UUID, saved as `webhook_id`) and `secret` (HMAC-SHA256 signing key).\n\n**Important:** The `secret` is shown **once** — in the Postman console after this request. Copy it immediately. It is never returned again. Use it on your server to verify the `X-FUELabc-Signature` header on incoming webhook deliveries.\n\n**Delivery:** The engine makes up to 3 delivery attempts with exponential backoff. Non-2xx responses are treated as failures and tracked in `failure_count`."
+          }
+        },
+        {
+          "name": "List Webhooks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Registered webhooks:', json.length);",
+                  "json.forEach(function(wh) {",
+                  "    console.log('  id:', wh.id, '| url:', wh.url, '| active:', wh.is_active,",
+                  "        '| failures:', wh.failure_count);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/webhooks/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "webhooks", ""]
+            },
+            "description": "Returns all webhook endpoints registered under your organisation.\n\nEach entry includes `id`, `url`, subscribed `events`, `is_active` flag, `last_delivered_at` timestamp, and `failure_count`. Use this to inspect delivery health across all your registered endpoints or to retrieve a `webhook_id` for detail and deactivation calls."
+          }
+        },
+        {
+          "name": "Get Webhook Detail + Delivery Stats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "console.log('[FUELabc] Webhook:', json.id, '| Active:', json.is_active);",
+                  "console.log('[FUELabc] Last delivered:', json.last_delivered_at, '| Failures:', json.failure_count);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/webhooks/{{webhook_id}}/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "webhooks", "{{webhook_id}}", ""]
+            },
+            "description": "Returns full detail and delivery statistics for a single webhook endpoint.\n\n**Response fields:**\n- `id` — webhook UUID\n- `url` — registered delivery URL\n- `events` — array of subscribed event types\n- `is_active` — `true` if the webhook is currently receiving deliveries\n- `last_delivered_at` — timestamp of the most recent successful delivery\n- `failure_count` — total consecutive delivery failures (resets on successful delivery)\n\nUse this to diagnose delivery problems. A high `failure_count` indicates your endpoint is returning non-2xx responses. Check `https://httpbin.org/post` responses in the Postman console to see the exact payload being delivered."
+          }
+        },
+        {
+          "name": "Delete (Deactivate) Webhook",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.collectionVariables.set('webhook_id', '');",
+                  "console.log('[FUELabc] Webhook deactivated:', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/partner/v1/webhooks/{{webhook_id}}/",
+              "host": ["{{base_url}}"],
+              "path": ["partner", "v1", "webhooks", "{{webhook_id}}", ""]
+            },
+            "description": "Deactivates (soft-deletes) the webhook endpoint. No more events will be delivered to this URL.\n\n**Response:** HTTP 200 with `id` of the deactivated webhook. The `webhook_id` collection variable is cleared automatically.\n\nWebhooks are deactivated rather than permanently deleted — the delivery history and failure count are preserved for audit purposes. To re-activate, register a new webhook with the same URL.\n\nRun this at the end of a test session to clean up the test webhook created against `https://httpbin.org/post`."
+          }
+        }
+      ]
+    }
+  ]
+}
